@@ -1,19 +1,25 @@
 # Reamer Homes website
 
-Website for Reamer Homes Wind Mitigation & Four Point Inspections. Plain HTML, CSS, and JavaScript with no build step, hosted on GitHub Pages from the `main` branch.
+Website for Reamer Homes Wind Mitigation & Four Point Inspections, live at [reamerhomes.com](https://reamerhomes.com). Plain HTML, CSS, and JavaScript with no build step, hosted on GitHub Pages from the `main` branch.
 
 | Path | What it is |
 | --- | --- |
 | `index.html` | Homepage |
-| `quote/` | Questionnaire page that ads link to |
-| `quote/config.js` | The questions, pricing, and where answers are sent |
+| `quote/` | Quote questionnaire that ads link to |
+| `quote/config.js` | The questions, prices, and where finished quotes are sent |
 
-## Before launch
+## How quotes reach Brian
 
-1. **Connect the form.** Set `endpoint` in `quote/config.js` to a URL that accepts a JSON POST. Until then nothing is sent, and the last screen says so.
-2. **Choose the ending.** Set `ending` in `quote/config.js` to `'email'` (Brian sends the quote) or `'instant'` (price shown right away).
-3. **For instant pricing,** replace the sample numbers in `pricing` and set `confirmed` to `true`.
-4. **Allow search engines.** Remove the `noindex` meta tag from `index.html` and `quote/index.html`.
-5. **Update the share image.** Point the `og:image` tags at the final domain.
+Each finished quote is emailed to brianr@reamerhomes.com through [FormSubmit](https://formsubmit.co), which is free and needs no account. The email lists the quote shown, the customer's contact details, and every answer, and replying to it goes straight to the customer.
 
-Ad links can add `utm_*`, `gclid`, or `fbclid` parameters to `quote/`. They are sent along with each submission.
+The first quote ever submitted sends Brian an "Activate Form" email from FormSubmit. Quotes are held until he clicks it, then delivered.
+
+## Instant prices
+
+Customers see a price only after the sample numbers in `pricing` in `quote/config.js` are replaced with Brian's real prices and `confirmed` is set to `true`. Until then they get the "Brian will follow up with your quote" screen.
+
+## Trying the form without emailing Brian
+
+Add `?preview` to the quote page address: [reamerhomes.com/quote/?preview](https://reamerhomes.com/quote/?preview). Nothing is sent, and the last screen lets you switch between the two endings.
+
+Ad links can add `utm_*`, `gclid`, or `fbclid` parameters to `quote/`. They are included in each quote email.

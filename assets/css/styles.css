@@ -1140,6 +1140,14 @@ a {
   overflow-wrap: anywhere;
 }
 
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 @media (min-width: 960px) {
   .quote-layout {
     display: grid;
