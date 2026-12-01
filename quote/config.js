@@ -1,20 +1,23 @@
-/* Quote form settings. Change questions, pricing, and where answers go here. */
+/* Quote form settings: the questions, prices, and where finished quotes go. */
 
 window.QUOTE_CONFIG = {
-  // Where finished forms are POSTed as JSON. While this is empty the form runs
-  // in preview mode: nothing is sent and the last screen says so.
-  endpoint: '',
+  // Finished quotes are emailed to Brian through FormSubmit (formsubmit.co).
+  // The first one sends Brian an "Activate Form" email. Quotes are held until
+  // he clicks it, then delivered. Add ?preview to the quote page address to
+  // try the form without sending anything.
+  endpoint: 'https://formsubmit.co/ajax/brianr@reamerhomes.com',
 
   // What the customer sees after submitting.
-  //   'email'   = thank-you message; Brian reviews the answers and sends a quote
   //   'instant' = a price calculated right away from the pricing table below
-  ending: 'email',
+  //   'email'   = a thank-you message; Brian reviews the answers and sends a quote
+  ending: 'instant',
 
   phone: '(772) 215-7107',
   phoneHref: 'tel:+17722157107',
 
-  // SAMPLE NUMBERS ONLY. Replace with real prices, then set confirmed to true.
-  // While confirmed is false, the price screen is labeled as sample pricing.
+  // SAMPLE NUMBERS ONLY. Replace them with Brian's real prices, then set
+  // confirmed to true. Until then customers get the 'email' ending, and these
+  // sample prices only show up in preview.
   // Total = each inspection + size + stories + roof + travel - bundle savings.
   pricing: {
     confirmed: false,

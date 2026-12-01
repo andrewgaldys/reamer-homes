@@ -1,4 +1,4 @@
-/* Runs the step-by-step quote form. Questions and settings live in config.js. */
+/* Runs the step-by-step quote form. Questions, prices, and settings live in config.js. */
 
 (() => {
   'use strict';
@@ -7,6 +7,8 @@
   const STORAGE_KEY = 'reamer-quote';
   const AUTO_ADVANCE_MS = 220;
   const AD_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
+  // Add ?preview to the page address to try the form without emailing Brian.
+  const PREVIEW = !CONFIG.endpoint || new URLSearchParams(window.location.search).has('preview');
 
   const form = document.getElementById('quote-form');
   const result = document.getElementById('quote-result');
@@ -20,7 +22,7 @@
   let advanceTimer = null;
   let submitted = false;
   let sending = false;
-  let shownEnding = CONFIG.ending;
+  let shownEnding = CONFIG.ending; // the ending on screen in preview mode
 
   /* Helpers */
 
@@ -75,6 +77,11 @@
     const position = steps.findIndex((step) => step.id === stepId);
     const earlier = steps.slice(0, position).filter((step) => visible.includes(step));
     return earlier.length ? earlier[earlier.length - 1].id : steps[0].id;
+  }
+
+  // Customers see a price only once Brian's real prices are entered in config.js.
+  function customerEnding() {
+    return CONFIG.ending === 'instant' && CONFIG.pricing.confirmed ? 'instant' : 'email';
   }
 
   function optionLabel(step, value) {
@@ -164,6 +171,12 @@
     if (step.help) group.append(el('p', { class: 'step-help' }, resolve(step.help)));
     group.append(step.type === 'fields' ? buildFields(step) : buildOptions(step));
     group.append(el('p', { class: 'step-error', id: 'step-error', role: 'alert', hidden: true }));
+
+    // Spam trap: hidden from people, so only bots fill it in. FormSubmit drops those.
+    if (isLast) {
+      group.append(el('div', { class: 'honeypot', 'aria-hidden': 'true' },
+        el('input', { type: 'text', name: '_honey', tabindex: '-1', autocomplete: 'off' })));
+    }
 
     const label = step.submitLabel || (isLast ? 'Submit' : 'Continue');
     // Tap-to-pick questions move on by themselves, so their button only appears for keyboard users.
@@ -287,7 +300,7 @@
     return step.fields.every((field) => !fieldProblem(field, state.answers[field.name]));
   }
 
-  /* Estimate */
+  /* Quote */
 
   function calculateEstimate() {
     const { answers } = state;
@@ -321,25 +334,33 @@
 
   /* Submitting */
 
+  // The email Brian gets: the quote, then how to reach the customer, then every answer.
   function buildPayload(ending) {
     const payload = {};
-    visibleSteps().forEach((step) => {
-      if (step.type === 'fields') {
-        step.fields.forEach((field) => {
-          const value = (state.answers[field.name] || '').trim();
-          if (value) payload[field.label] = value;
-        });
-      } else {
-        payload[step.summary] = [].concat(state.answers[step.id])
-          .map((value) => optionLabel(step, value))
-          .join(', ');
-      }
-    });
 
     if (ending === 'instant') {
       const estimate = calculateEstimate();
-      payload['Price shown to customer'] = estimate ? money(estimate.total) : 'None, needs manual quote';
+      payload['Quote shown'] = estimate
+        ? `${money(estimate.total)}${CONFIG.pricing.confirmed ? '' : ' (sample pricing)'}`
+        : 'None, Brian needs to price this one';
+      if (estimate) {
+        payload['Quote breakdown'] = estimate.lines.map((line) => `${line.label} ${money(line.amount)}`).join('; ');
+      }
     }
+
+    // Typed answers first (contact details, then the address), since Brian reads this on his phone.
+    const visible = visibleSteps();
+    visible.filter((step) => step.type === 'fields').reverse().forEach((step) => {
+      step.fields.forEach((field) => {
+        const value = (state.answers[field.name] || '').trim();
+        if (value) payload[field.label] = value;
+      });
+    });
+    visible.filter((step) => step.type !== 'fields').forEach((step) => {
+      payload[step.summary] = [].concat(state.answers[step.id])
+        .map((value) => optionLabel(step, value))
+        .join(', ');
+    });
 
     // Where the customer came from, so each lead can be traced to its ad.
     const params = new URLSearchParams(window.location.search);
@@ -351,11 +372,19 @@
     return payload;
   }
 
+  function emailSubject(ending) {
+    const name = `${state.answers.firstName || ''} ${state.answers.lastName || ''}`.trim();
+    const estimate = ending === 'instant' ? calculateEstimate() : null;
+    return estimate ? `New quote: ${money(estimate.total)} for ${name}` : `New quote request from ${name}`;
+  }
+
   async function send() {
     if (sending) return;
-    if (CONFIG.endpoint) {
+    if (!PREVIEW) {
       const button = form.querySelector('[type="submit"]');
       const label = button.textContent;
+      const trap = form.querySelector('[name="_honey"]');
+      const ending = customerEnding();
       sending = true;
       button.disabled = true;
       button.textContent = 'Sending…';
@@ -364,9 +393,20 @@
         const response = await fetch(CONFIG.endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(buildPayload(CONFIG.ending)),
+          body: JSON.stringify({
+            // FormSubmit settings: subject line, reply-to address, email layout, spam trap.
+            _subject: emailSubject(ending),
+            _replyto: state.answers.email,
+            _template: 'table',
+            _honey: trap ? trap.value : '',
+            ...buildPayload(ending),
+          }),
         });
-        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        const reply = await response.json().catch(() => ({}));
+        // Until Brian activates the form, FormSubmit answers "needs activation" but keeps
+        // the quote and delivers it once he does, so only other refusals count as failures.
+        const refused = String(reply.success) === 'false' && !/activat/i.test(reply.message || '');
+        if (!response.ok || refused) throw new Error(reply.message || `Request failed with status ${response.status}`);
       } catch (error) {
         sending = false;
         button.disabled = false;
@@ -394,7 +434,7 @@
     });
     return el('div', { class: 'preview-note' },
       el('strong', {}, 'Preview only. '),
-      `This form isn't connected yet, so nothing was sent. To book now, call ${CONFIG.phone}.`,
+      `Nothing was sent to Brian. To book now, call ${CONFIG.phone}.`,
       el('br'),
       switcher,
     );
@@ -421,22 +461,23 @@
   }
 
   function renderResult() {
+    const ending = PREVIEW ? shownEnding : customerEnding();
     const firstName = (state.answers.firstName || '').trim();
-    const estimate = shownEnding === 'instant' ? calculateEstimate() : null;
+    const estimate = ending === 'instant' ? calculateEstimate() : null;
     const children = [];
 
-    if (!CONFIG.endpoint) children.push(buildPreviewNote());
+    if (PREVIEW) children.push(buildPreviewNote());
 
     if (estimate) {
       children.push(
-        el('h2', { class: 'result-title', tabindex: '-1' }, `${firstName}, here’s your estimate`),
+        el('h2', { class: 'result-title', tabindex: '-1' }, `${firstName}, here’s your quote`),
         buildEstimate(estimate),
-        el('p', { class: 'result-lead' }, 'Brian will confirm the details with you and get you on the schedule.'),
+        el('p', { class: 'result-lead' }, 'Brian has your details and will follow up quickly to confirm and get you on the schedule.'),
       );
     } else {
       children.push(
         el('h2', { class: 'result-title', tabindex: '-1' }, `Thanks, ${firstName}.`),
-        el('p', { class: 'result-lead' }, shownEnding === 'instant'
+        el('p', { class: 'result-lead' }, ending === 'instant'
           ? 'Your home needs a quick look before it can be priced. Brian will follow up quickly with your quote.'
           : 'Brian has your details and will follow up quickly with your quote.'),
       );
@@ -447,7 +488,7 @@
       el('a', { class: 'btn btn-outline', href: '../' }, 'Back to Reamer Homes'),
     ));
 
-    if (!CONFIG.endpoint) children.push(buildAnswersPreview());
+    if (PREVIEW) children.push(buildAnswersPreview());
 
     result.replaceChildren(...children);
     result.hidden = false;
@@ -487,6 +528,7 @@
     const step = currentStep();
     if (step.type !== 'fields' || event.target.type === 'radio') return;
     const field = step.fields.find((item) => item.name === event.target.name);
+    if (!field) return; // the spam trap
     if (field.format === 'phone') event.target.value = formatPhone(event.target.value);
     if (field.format === 'zip') event.target.value = event.target.value.replace(/\D/g, '');
     state.answers[field.name] = event.target.value;
